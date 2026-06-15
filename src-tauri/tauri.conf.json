@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Clipboard Saver",
-  "version": "0.2.0",
-  "identifier": "com.luiss0606.clipboard-saver",
+  "productName": "PasteVault",
+  "version": "0.3.0",
+  "identifier": "com.luiss0606.pastevault",
   "build": {
     "frontendDist": "../ui"
   },
