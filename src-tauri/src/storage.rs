@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::item::ClipboardItem;
 
@@ -16,11 +16,39 @@ impl Storage {
         Ok(Self { base })
     }
 
-    /// `~/Library/Application Support/clipboard_saver` on macOS.
+    /// `~/Library/Application Support/PasteVault` on macOS.
     pub fn default_dir() -> PathBuf {
         dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
+            .join("PasteVault")
+    }
+
+    /// Pre-rebrand data directory (`clipboard_saver`). Kept only so existing
+    /// users' history can be migrated into [`default_dir`] on first launch.
+    fn legacy_dir() -> PathBuf {
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
             .join("clipboard_saver")
+    }
+
+    /// One-time migration of pre-rebrand history. If the new data dir does not
+    /// exist yet but the legacy `clipboard_saver` dir does, copy its contents
+    /// (history.json + images/) into the new location. The legacy dir is left
+    /// untouched so the migration is reversible. No-op once the new dir exists.
+    pub fn migrate_legacy_dir() {
+        let new = Self::default_dir();
+        let old = Self::legacy_dir();
+        if new.exists() || !old.exists() {
+            return;
+        }
+        if let Err(e) = copy_dir_recursive(&old, &new) {
+            eprintln!("paste_vault: legacy history migration failed: {e}");
+            return;
+        }
+        eprintln!(
+            "paste_vault: migrated legacy history into {}",
+            new.display()
+        );
     }
 
     fn index_path(&self) -> PathBuf {
@@ -78,6 +106,22 @@ impl Storage {
     }
 }
 
+/// Recursively copies a directory tree (files and subdirectories).
+fn copy_dir_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_recursive(&from, &to)?;
+        } else {
+            fs::copy(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,7 +129,7 @@ mod tests {
 
     fn temp_storage(tag: &str) -> Storage {
         let dir =
-            std::env::temp_dir().join(format!("clipboard_saver_test_{tag}_{}", std::process::id()));
+            std::env::temp_dir().join(format!("paste_vault_test_{tag}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         Storage::new(dir).unwrap()
     }

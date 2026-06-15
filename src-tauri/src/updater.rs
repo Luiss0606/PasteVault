@@ -13,8 +13,8 @@ use serde::Deserialize;
 /// build must never replace itself with a release.
 pub const RELEASE_TAG: Option<&str> = option_env!("APP_RELEASE_TAG");
 
-const RELEASES_URL: &str = "https://api.github.com/repos/Luiss0606/clipboard_saver/releases/latest";
-const USER_AGENT: &str = "clipboard-saver-updater";
+const RELEASES_URL: &str = "https://api.github.com/repos/Luiss0606/PasteVault/releases/latest";
+const USER_AGENT: &str = "pastevault-updater";
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(30);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// Cap for the .app.zip download (ureq defaults to 10MB otherwise).
@@ -59,7 +59,7 @@ where
                     return;
                 }
                 Ok(None) => {}
-                Err(e) => eprintln!("clipboard_saver: update check failed: {e}"),
+                Err(e) => eprintln!("paste_vault: update check failed: {e}"),
             }
             thread::sleep(CHECK_INTERVAL);
         }
@@ -84,7 +84,7 @@ fn check_and_download(current_tag: &str) -> Result<Option<Update>, String> {
         ));
     };
 
-    let dir = std::env::temp_dir().join(format!("clipboard_saver_update_{}", release.tag_name));
+    let dir = std::env::temp_dir().join(format!("paste_vault_update_{}", release.tag_name));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let zip_path = dir.join(&asset.name);
 
@@ -114,7 +114,7 @@ fn pick_asset(assets: &[Asset]) -> Option<&Asset> {
 /// On success this never returns (the process exits).
 pub fn install_and_relaunch(update: &Update) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // …/Clipboard Saver.app/Contents/MacOS/clipboard_saver → up 3 levels.
+    // …/PasteVault.app/Contents/MacOS/paste_vault → up 3 levels.
     let app_path = exe
         .ancestors()
         .nth(3)
@@ -198,11 +198,11 @@ mod tests {
                 browser_download_url: "u1".into(),
             },
             Asset {
-                name: "ClipboardSaver.app.zip".into(),
+                name: "PasteVault.app.zip".into(),
                 browser_download_url: "u2".into(),
             },
         ];
-        assert_eq!(pick_asset(&assets).unwrap().name, "ClipboardSaver.app.zip");
+        assert_eq!(pick_asset(&assets).unwrap().name, "PasteVault.app.zip");
         assert!(pick_asset(&assets[..1]).is_none());
     }
 
@@ -210,9 +210,9 @@ mod tests {
     fn release_json_deserializes() {
         let json = r#"{
             "tag_name": "v0.1.7",
-            "name": "Clipboard Saver v0.1.7",
+            "name": "PasteVault v0.1.7",
             "assets": [
-                {"name": "ClipboardSaver.app.zip",
+                {"name": "PasteVault.app.zip",
                  "browser_download_url": "https://example.com/a.zip",
                  "size": 123}
             ]

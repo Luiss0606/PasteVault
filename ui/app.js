@@ -7,6 +7,7 @@ const emptyEl = $("empty");
 const searchEl = $("search");
 const actionBarEl = $("action-bar");
 const selCountEl = $("sel-count");
+const panelEl = document.querySelector(".panel");
 
 let state = { items: [], autostart: false, version: "dev", pendingUpdate: null, maxItems: 40 };
 let filtered = [];
@@ -188,7 +189,7 @@ function render() {
     listEl.appendChild(row);
   });
 
-  $("version").textContent = `Clipboard Saver ${state.version}`;
+  $("version").textContent = `PasteVault ${state.version}`;
   $("count").textContent = state.items.length
     ? ` · ${state.items.length} de ${state.maxItems}`
     : "";
@@ -414,12 +415,19 @@ $("update-btn").addEventListener("click", async () => {
   }
 });
 
+function playOpenAnimation() {
+  panelEl.classList.remove("opening");
+  void panelEl.offsetWidth; // reflow so re-adding the class restarts the animation
+  panelEl.classList.add("opening");
+}
+
 window.addEventListener("focus", () => {
   searchEl.value = "";
   selected = 0;
   clearSelection();
   setTypeFilter("all");
   listEl.scrollTop = 0; // reopen at the top
+  playOpenAnimation();
   searchEl.focus();
   refresh();
 });
