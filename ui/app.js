@@ -188,7 +188,7 @@ function render() {
     listEl.appendChild(row);
   });
 
-  $("version").textContent = `Clipboard Saver ${state.version}`;
+  $("version").textContent = `PasteVault ${state.version}`;
   $("count").textContent = state.items.length
     ? ` · ${state.items.length} de ${state.maxItems}`
     : "";

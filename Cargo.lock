@@ -357,27 +357,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "clipboard_saver"
-version = "0.2.0"
-dependencies = [
- "arboard",
- "base64 0.22.1",
- "dirs",
- "image",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-drag",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-positioner",
- "ureq",
-]
-
-[[package]]
 name = "combine"
 version = "4.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2337,6 +2316,27 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "paste_vault"
+version = "0.3.0"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "dirs",
+ "image",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-drag",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-positioner",
+ "ureq",
 ]
 
 [[package]]

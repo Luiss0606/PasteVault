@@ -75,7 +75,7 @@ impl Watcher {
 
     pub fn set_text(&mut self, text: &str) {
         if let Err(e) = self.clipboard.set_text(text.to_string()) {
-            eprintln!("clipboard_saver: cannot write text to clipboard: {e}");
+            eprintln!("paste_vault: cannot write text to clipboard: {e}");
         }
     }
 
@@ -86,7 +86,7 @@ impl Watcher {
             bytes: Cow::Owned(rgba),
         };
         if let Err(e) = self.clipboard.set_image(image) {
-            eprintln!("clipboard_saver: cannot write image to clipboard: {e}");
+            eprintln!("paste_vault: cannot write image to clipboard: {e}");
         }
     }
 
@@ -120,7 +120,7 @@ impl Watcher {
         self.pasteboard.clearContents();
         let array = NSArray::from_retained_slice(&objects);
         if !self.pasteboard.writeObjects(&array) {
-            eprintln!("clipboard_saver: cannot write items to clipboard");
+            eprintln!("paste_vault: cannot write items to clipboard");
         }
         // Skip self-capture: poll() re-decoding our PNG could yield different
         // RGBA bytes (hence a different hash) and duplicate history entries.

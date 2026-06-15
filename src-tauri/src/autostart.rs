@@ -3,7 +3,7 @@ use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
-const LABEL: &str = "com.luiss0606.clipboard-saver";
+const LABEL: &str = "com.luiss0606.pastevault";
 
 fn plist_path() -> PathBuf {
     dirs::home_dir()

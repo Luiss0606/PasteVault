@@ -88,6 +88,7 @@ enum DragPayload {
 
 impl Core {
     fn load() -> Self {
+        Storage::migrate_legacy_dir();
         let storage = Storage::new(Storage::default_dir()).expect("cannot create data directory");
         let history = History::from_items(storage.load());
         let mut thumbs = HashMap::new();
@@ -110,7 +111,7 @@ impl Core {
 
     fn persist(&self) {
         if let Err(e) = self.storage.save(&self.history.to_vec()) {
-            eprintln!("clipboard_saver: cannot save history: {e}");
+            eprintln!("paste_vault: cannot save history: {e}");
         }
     }
 
@@ -163,7 +164,7 @@ impl Core {
                             self.remove_evicted(&evicted);
                         }
                         Err(e) => {
-                            eprintln!("clipboard_saver: cannot save image: {e}");
+                            eprintln!("paste_vault: cannot save image: {e}");
                             return;
                         }
                     }
@@ -231,7 +232,7 @@ fn toggle_autostart_inner(app: &AppHandle) {
         autostart::enable()
     };
     if let Err(e) = result {
-        eprintln!("clipboard_saver: cannot toggle autostart: {e}");
+        eprintln!("paste_vault: cannot toggle autostart: {e}");
     }
     rebuild_tray_menu(app);
     let _ = app.emit("state-changed", ());
@@ -316,7 +317,7 @@ fn copy_selected(ids: Vec<u64>, state: tauri::State<AppState>) {
                     let path = core.storage.image_path(png);
                     match fs::read(&path) {
                         Ok(bytes) => images.push(PasteItem::Image { path, png: bytes }),
-                        Err(e) => eprintln!("clipboard_saver: cannot read image {png}: {e}"),
+                        Err(e) => eprintln!("paste_vault: cannot read image {png}: {e}"),
                     }
                 }
             }
@@ -361,7 +362,7 @@ fn drag_payload(ids: Vec<u64>, state: tauri::State<AppState>) -> Option<DragPayl
 
     // Mixed: keep the text by writing it to a temp file alongside the images.
     if !texts.is_empty() {
-        let tmp = std::env::temp_dir().join("clipboard_saver_drag.txt");
+        let tmp = std::env::temp_dir().join("paste_vault_drag.txt");
         if fs::write(&tmp, texts.join("\n")).is_ok() {
             paths.push(tmp.to_string_lossy().into_owned());
         }
@@ -438,7 +439,7 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .pending_update
         .clone();
 
-    let show = MenuItem::with_id(app, "show", "Mostrar Clipboard Saver", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Mostrar PasteVault", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let autostart = CheckMenuItem::with_id(
         app,
@@ -463,7 +464,7 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let version = MenuItem::with_id(
         app,
         "version",
-        format!("Clipboard Saver {}", updater::RELEASE_TAG.unwrap_or("dev")),
+        format!("PasteVault {}", updater::RELEASE_TAG.unwrap_or("dev")),
         false,
         None::<&str>,
     )?;
@@ -503,7 +504,7 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
             if let Some(u) = pending {
                 // On success this exits the process and relaunches.
                 if let Err(e) = updater::install_and_relaunch(&u) {
-                    eprintln!("clipboard_saver: update failed: {e}");
+                    eprintln!("paste_vault: update failed: {e}");
                 }
             }
         }
@@ -537,7 +538,7 @@ fn clipboard_thread(app: AppHandle, rx: Receiver<ClipboardMsg>) {
     let mut watcher = match Watcher::new() {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("clipboard_saver: cannot access clipboard: {e}");
+            eprintln!("paste_vault: cannot access clipboard: {e}");
             return;
         }
     };
@@ -607,7 +608,7 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Clipboard Saver")
+                .title("PasteVault")
                 .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
                 .resizable(false)
                 .decorations(false)
@@ -639,7 +640,7 @@ fn main() {
             TrayIconBuilder::with_id("main")
                 .icon(Image::new_owned(tray_rgba(), 36, 36))
                 .icon_as_template(true)
-                .tooltip("Clipboard Saver (⌘⇧V)")
+                .tooltip("PasteVault (⌘⇧V)")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| on_tray_menu(app, event.id().0.as_str()))

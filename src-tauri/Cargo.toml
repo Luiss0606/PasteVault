@@ -1,6 +1,6 @@
 [package]
-name = "clipboard_saver"
-version = "0.2.0"
+name = "paste_vault"
+version = "0.3.0"
 edition = "2021"
 description = "Clipboard history manager that lives in the macOS menu bar"
 license = "MIT"
