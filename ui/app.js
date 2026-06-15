@@ -1,4 +1,4 @@
-const { invoke } = window.__TAURI__.core;
+const { invoke, Channel } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const $ = (id) => document.getElementById(id);
@@ -32,9 +32,11 @@ function toggleIdInSelection(id) {
   updateActionBar();
 }
 
-// Adds every item between the anchor and `targetId` (inclusive, visual order)
-// to the selection, then moves the anchor to the target. Without a valid
-// anchor it just selects the target and seeds it as the new anchor.
+// Range select/deselect between the anchor and `targetId` (inclusive, visual
+// order), then moves the anchor to the target. If the target is already
+// selected the range is DEselected, otherwise it's selected — so Shift+click
+// inside the current selection shrinks it. Without a valid anchor it just
+// selects the target and seeds it as the new anchor.
 function selectRange(targetId) {
   const aIdx = anchorId === null ? -1 : filtered.findIndex((i) => i.id === anchorId);
   const tIdx = filtered.findIndex((i) => i.id === targetId);
@@ -42,9 +44,15 @@ function selectRange(targetId) {
   if (aIdx === -1) {
     if (!selectedIds.includes(targetId)) selectedIds.push(targetId);
   } else {
+    const deselect = selectedIds.includes(targetId);
     for (let i = Math.min(aIdx, tIdx); i <= Math.max(aIdx, tIdx); i++) {
       const id = filtered[i].id;
-      if (!selectedIds.includes(id)) selectedIds.push(id);
+      const idx = selectedIds.indexOf(id);
+      if (deselect) {
+        if (idx !== -1) selectedIds.splice(idx, 1);
+      } else if (idx === -1) {
+        selectedIds.push(id);
+      }
     }
   }
   anchorId = targetId;
@@ -78,6 +86,9 @@ function render() {
   );
   if (selected >= filtered.length) selected = Math.max(0, filtered.length - 1);
 
+  // Rebuilding the list resets scrollTop; remember it so selection changes
+  // (e.g. Shift+click) don't jump the view back to the top.
+  const prevScroll = listEl.scrollTop;
   listEl.innerHTML = "";
   emptyEl.classList.toggle("hidden", state.items.length > 0);
   listEl.classList.toggle("hidden", state.items.length === 0);
@@ -163,6 +174,18 @@ function render() {
       }
     });
 
+    // Native drag-out: drop the card into another app (Finder, Notes, editor).
+    // Dragging a selected card drags the whole selection; otherwise just it.
+    row.draggable = true;
+    row.addEventListener("dragstart", (e) => {
+      e.preventDefault(); // hand off to the native drag session
+      const ids =
+        selectedIds.length > 1 && selectedIds.includes(item.id)
+          ? [...selectedIds]
+          : [item.id];
+      startDragOut(ids, item);
+    });
+
     listEl.appendChild(row);
   });
 
@@ -181,6 +204,7 @@ function render() {
 
   updateActionBar();
   layoutMasonry();
+  listEl.scrollTop = prevScroll;
 }
 
 // Masonry: each card spans as many 1px grid rows as its height (plus the
@@ -208,6 +232,72 @@ async function restore(id) {
   await invoke("restore_item", { id });
 }
 
+// Draws a small labelled chip to use as the drag ghost for text items
+// (the native drag API requires a preview image).
+function textDragPreview(text) {
+  const scale = window.devicePixelRatio || 2;
+  const w = 240;
+  const h = 40;
+  const canvas = document.createElement("canvas");
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "rgba(40, 40, 40, 0.92)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  ctx.font = '13px -apple-system, "SF Pro Text", sans-serif';
+  ctx.textBaseline = "middle";
+  const line = text.replace(/\s+/g, " ").trim().slice(0, 34);
+  ctx.fillText(line, 12, h / 2);
+  return canvas.toDataURL("image/png");
+}
+
+// Starts a native drag-out session for the given items. When more than one
+// id is passed the whole selection is dragged. The panel stays open during
+// the drag (set_dragging guard) and hides once it ends.
+async function startDragOut(ids, leadItem) {
+  const data = await invoke("drag_payload", { ids });
+  if (!data) return;
+
+  let dragItem;
+  let image;
+  if (data.kind === "files") {
+    dragItem = data.paths;
+    // Preview: the dragged image's thumb, else a labelled chip.
+    image =
+      leadItem.kind === "image" && leadItem.thumb
+        ? leadItem.thumb
+        : textDragPreview(`${ids.length} elementos`);
+  } else {
+    dragItem = { data: data.text, types: ["public.utf8-plain-text"] };
+    image =
+      ids.length > 1
+        ? textDragPreview(`${ids.length} elementos`)
+        : textDragPreview(data.text);
+  }
+
+  await invoke("set_dragging", { on: true });
+
+  const onEvent = new Channel();
+  onEvent.onmessage = () => {
+    // Clears the drag guard, yields focus to the drop target, hides the panel.
+    invoke("finish_drag");
+  };
+
+  try {
+    await invoke("plugin:drag|start_drag", {
+      item: dragItem,
+      image,
+      options: { mode: "copy" },
+      onEvent,
+    });
+  } catch (err) {
+    console.error("drag failed", err);
+    invoke("finish_drag");
+  }
+}
+
 async function copySelected() {
   if (selectedIds.length === 0) return;
   const btn = $("copy-selected");
@@ -233,6 +323,7 @@ searchEl.addEventListener("input", () => {
   selected = 0;
   clearSelection();
   render();
+  listEl.scrollTop = 0; // new query starts at the top
 });
 
 function setTypeFilter(filter) {
@@ -246,6 +337,7 @@ function setTypeFilter(filter) {
   selected = 0;
   clearSelection();
   render();
+  listEl.scrollTop = 0; // switching filter starts at the top
 }
 
 $("type-filter").addEventListener("click", (e) => {
@@ -334,6 +426,7 @@ window.addEventListener("focus", () => {
   selected = 0;
   clearSelection();
   setTypeFilter("all");
+  listEl.scrollTop = 0; // reopen at the top
   playOpenAnimation();
   searchEl.focus();
   refresh();
