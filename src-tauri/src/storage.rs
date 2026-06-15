@@ -45,7 +45,10 @@ impl Storage {
             eprintln!("paste_vault: legacy history migration failed: {e}");
             return;
         }
-        eprintln!("paste_vault: migrated legacy history into {}", new.display());
+        eprintln!(
+            "paste_vault: migrated legacy history into {}",
+            new.display()
+        );
     }
 
     fn index_path(&self) -> PathBuf {
