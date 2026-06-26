@@ -20,13 +20,18 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+use objc2_app_kit::{
+    NSApplicationActivationOptions, NSEvent, NSRunningApplication, NSScreen, NSWindow, NSWorkspace,
+};
+use objc2_foundation::NSPoint;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::utils::{WindowEffect, WindowEffectState};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_positioner::{Position, WindowExt};
 
@@ -490,7 +495,7 @@ fn rebuild_tray_menu(app: &AppHandle) {
 /// Handles a tray menu item selection.
 fn on_tray_menu(app: &AppHandle, id: &str) {
     match id {
-        "show" => toggle_panel(app),
+        "show" => toggle_panel(app, false),
         "autostart" => toggle_autostart_inner(app),
         "clear" => clear_all(app),
         "update" => {
@@ -513,7 +518,7 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
     }
 }
 
-fn toggle_panel(app: &AppHandle) {
+fn toggle_panel(app: &AppHandle, at_cursor: bool) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
@@ -523,14 +528,65 @@ fn toggle_panel(app: &AppHandle) {
         // Remember the current app before we steal focus, so a drag-drop can
         // hand focus back to it.
         capture_frontmost_app(app);
-        // Tray-relative when the tray position is known; fallback otherwise
-        // (e.g. the panel was summoned by hotkey before any tray event).
-        if win.move_window(Position::TrayBottomCenter).is_err() {
+        // Shortcut: center on the monitor the cursor is on, so the panel follows
+        // the user across displays. Tray click (or a failed cursor query) falls
+        // back to the tray-relative drop, which is always on the menu-bar monitor.
+        let positioned = at_cursor && position_on_cursor_monitor(&win);
+        if !positioned && win.move_window(Position::TrayBottomCenter).is_err() {
             let _ = win.move_window(Position::TopRight);
         }
         let _ = win.show();
         let _ = win.set_focus();
     }
+}
+
+/// Centers the main panel on whichever monitor currently holds the cursor.
+///
+/// Done with native AppKit so every value stays in one coordinate space (Cocoa
+/// screen points, bottom-left origin). Tauri/tao's `cursor_position` and monitor
+/// geometry mix physical pixels with logical points on macOS, which placed the
+/// panel on the wrong display near monitor boundaries. Returns false if the
+/// native window or main-thread marker is unavailable, so the caller can fall
+/// back to tray-relative positioning.
+fn position_on_cursor_monitor(win: &WebviewWindow) -> bool {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let Ok(ns_window) = win.ns_window() else {
+        return false;
+    };
+
+    // SAFETY: running on the main thread (mtm); ns_window is our window's valid
+    // NSWindow. All AppKit calls below are main-thread-only.
+    unsafe {
+        let mouse = NSEvent::mouseLocation();
+        let screens = NSScreen::screens(mtm);
+        let mut chosen = None;
+        for i in 0..screens.count() {
+            let screen = screens.objectAtIndex(i);
+            let f = screen.frame();
+            if mouse.x >= f.origin.x
+                && mouse.x < f.origin.x + f.size.width
+                && mouse.y >= f.origin.y
+                && mouse.y < f.origin.y + f.size.height
+            {
+                chosen = Some(screen);
+                break;
+            }
+        }
+        let Some(screen) = chosen.or_else(|| NSScreen::mainScreen(mtm)) else {
+            return false;
+        };
+
+        // visibleFrame excludes the menu bar and Dock, so the panel never lands
+        // under them. PANEL_WIDTH/HEIGHT are points and match the window size.
+        let vf = screen.visibleFrame();
+        let x = vf.origin.x + (vf.size.width - PANEL_WIDTH) / 2.0;
+        let y = vf.origin.y + (vf.size.height - PANEL_HEIGHT) / 2.0;
+        let ns_window: &NSWindow = &*ns_window.cast();
+        ns_window.setFrameOrigin(NSPoint::new(x, y));
+    }
+    true
 }
 
 /// Owns the Watcher (not Send): polls for changes and serves write requests.
@@ -578,7 +634,7 @@ fn main() {
                 .expect("valid shortcut")
                 .with_handler(|app, _shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        toggle_panel(app);
+                        toggle_panel(app, true);
                     }
                 })
                 .build(),
@@ -652,7 +708,7 @@ fn main() {
                         ..
                     } = event
                     {
-                        toggle_panel(tray.app_handle());
+                        toggle_panel(tray.app_handle(), false);
                     }
                 })
                 .build(app)?;
